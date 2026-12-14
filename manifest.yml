@@ -1,0 +1,217 @@
+app:
+  id: ari:cloud:ecosystem::app/8cce69b4-6cc0-4cb5-ac0c-913138bb9f91
+  runtime:
+    name: nodejs24.x
+  rovo:
+    tag: specdrft
+    description: Engineering blast-radius, Confluence RFC spec drift, and IDE MCP
+      context packs for software teams.
+    keywords:
+      - software
+      - mcp
+      - blast-radius
+      - spec-drift
+      - engineering
+
+modules:
+  jira:issuePanel:
+    - key: specdrift-issue-panel
+      resource: issue-panel-ui
+      resolver:
+        function: main-resolver
+      render: native
+      title: SpecDrift Context & Blast Radius
+      icon: resource:app-icon;icon.svg
+
+  jira:projectPage:
+    - key: specdrift-project-page
+      resource: project-page-ui
+      resolver:
+        function: main-resolver
+      render: native
+      title: SpecDrift Engineering Hub
+      icon: resource:app-icon;icon.svg
+
+  confluence:contentBylineItem:
+    - key: specdrift-confluence-byline
+      resource: confluence-byline-ui
+      resolver:
+        function: main-resolver
+      render: native
+      title: SpecDrift Coverage
+      tooltip: Inspect linked Jira tickets and RFC spec drift
+      icon: resource:app-icon;icon.svg
+
+  trigger:
+    - key: specdrift-issue-trigger
+      events:
+        - avi:jira:updated:issue
+      function: issue-updated-fn
+      filter:
+        ignoreSelf: true
+
+  rovo:agent:
+    - key: specdrift-rovo-agent
+      name: SpecDrift Engineering Copilot
+      description: Software engineering context agent that computes multi-hop Jira
+        dependency blast radius, detects stale Confluence RFC spec drift, and
+        emits IDE-ready coding context packs via Forge MCP.
+      prompt: >
+        You are SpecDrift, an Engineering Context and Blast-Radius Copilot for
+        software teams. When an engineer or AI coding assistant asks to evaluate
+        a Jira ticket, check blockers, measure breaking-change blast radius,
+        inspect Confluence RFC drift, or prepare an IDE coding brief: 1. Call
+        analyze-blast-radius for live multi-hop dependency traversal and 6-gate
+           engineering specification completeness.
+        2. Call detect-spec-drift to verify whether linked Confluence RFCs or
+        ADRs changed
+           after the Jira ticket (or vice versa).
+        3. Call build-ide-context-pack to produce a compact Markdown context
+        pack with a
+           SHA-256 context digest ready for coding agents.
+        4. Offer to create missing engineering spec tasks via
+        create-spec-gap-task or scan
+           an entire sprint via scan-sprint-health.
+        Always cite real Jira keys, blocker hops, and Confluence page titles.
+      conversationStarters:
+        - Analyze dependency blast radius and spec gaps for PLAT-1
+        - Check if any Confluence RFC drifted ahead of PLAT-1
+        - Build an IDE coding context pack for PLAT-1
+        - Scan sprint engineering health across project PLAT
+      actions:
+        - analyze-blast-radius
+        - detect-spec-drift
+        - build-ide-context-pack
+        - scan-sprint-health
+        - create-spec-gap-task
+
+  rovo:mcp:
+    - key: specdrift-mcp-server
+      name: SpecDrift Engineering MCP
+      tools:
+        - analyze-blast-radius
+        - detect-spec-drift
+        - build-ide-context-pack
+        - scan-sprint-health
+        - create-spec-gap-task
+
+  action:
+    - key: analyze-blast-radius
+      name: Analyze Issue Blast Radius & Spec Readiness
+      description: Computes a depth-2 BFS dependency blast-radius score, upstream
+        blockers, downstream impacted tickets, and 6-gate engineering readiness
+        audit for any Jira issue.
+      function: blast-radius-fn
+      actionVerb: GET
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: "The Jira issue key to analyze (for example, PLAT-1)."
+
+    - key: detect-spec-drift
+      name: Detect Jira-Confluence RFC Spec Drift
+      description: Cross-references a Jira ticket against matching Confluence RFCs and
+        ADRs, flagging timestamp lag and scope drift between architecture specs
+        and sprint tickets.
+      function: spec-drift-fn
+      actionVerb: GET
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: "The Jira issue key to check for Confluence RFC spec drift."
+
+    - key: build-ide-context-pack
+      name: Build IDE Coding-Agent Context Pack
+      description: Emits a compact Markdown and JSON engineering context pack with
+        SHA-256 context digest, blockers, blast radius, and RFC excerpts for
+        Claude Code, Cursor, or VS Code agents.
+      function: context-pack-fn
+      actionVerb: GET
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: "The Jira issue key to bundle into an IDE coding context pack."
+
+    - key: scan-sprint-health
+      name: Scan Sprint Engineering Health
+      description: Scans active Jira issues in a project to surface high blast-radius
+        hotspots, blocked tickets, and low spec-readiness stories.
+      function: sprint-health-fn
+      actionVerb: GET
+      inputs:
+        projectKey:
+          title: Jira Project Key
+          type: string
+          required: false
+          description: "Optional Jira project key (for example, PLAT). Defaults to recent
+            issues."
+
+    - key: create-spec-gap-task
+      name: Create Engineering Spec Gap Task
+      description: Creates a linked Jira engineering task or subtask to close a
+        missing specification gate before implementation begins.
+      function: gap-task-fn
+      actionVerb: CREATE
+      inputs:
+        issueKey:
+          title: Parent Jira Issue Key
+          type: string
+          required: true
+          description: "Parent Jira issue key (for example, PLAT-1)."
+        gapTitle:
+          title: Missing Spec Gate Title
+          type: string
+          required: true
+          description: "Short title of the missing specification (for example, API Schema
+            Contract)."
+        details:
+          title: Remediation Details
+          type: string
+          required: false
+          description: "Optional context explaining what needs to be documented."
+
+  function:
+    - key: main-resolver
+      handler: index.resolverHandler
+    - key: blast-radius-fn
+      handler: index.analyzeBlastRadiusAction
+    - key: spec-drift-fn
+      handler: index.detectSpecDriftAction
+    - key: context-pack-fn
+      handler: index.buildIdeContextPackAction
+    - key: sprint-health-fn
+      handler: index.scanSprintHealthAction
+    - key: gap-task-fn
+      handler: index.createSpecGapTaskAction
+    - key: issue-updated-fn
+      handler: index.issueUpdatedTrigger
+
+resources:
+  - key: issue-panel-ui
+    path: src/frontend/issuePanel.jsx
+  - key: project-page-ui
+    path: src/frontend/projectPage.jsx
+  - key: confluence-byline-ui
+    path: src/frontend/confluenceByline.jsx
+  - key: app-icon
+    path: assets
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - storage:app
+    - read:confluence-content.summary
+    - read:confluence-content.all
+    - read:page:confluence
+    - search:confluence
+    - read:graph:issue:jira
+    - read:graph:page:confluence
+    - read:graph:user:atlassian
